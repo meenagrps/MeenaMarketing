@@ -1,4 +1,4 @@
-const { makeWASocket, useMultiFileAuthState, DisconnectReason, Browsers, makeCacheableSignalKeyStore, isJidBroadcast } = require('@whiskeysockets/baileys');
+const { makeWASocket, useMultiFileAuthState, DisconnectReason, Browsers, makeCacheableSignalKeyStore, isJidBroadcast, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
 const admin = require('firebase-admin');
 const express = require('express');
 const fs = require('fs');
@@ -161,6 +161,36 @@ let reconnectTimeout = null;
 let badSessionStrikeCount = 0;
 const MAX_BAD_SESSION_STRIKES = 4;
 
+// --- ADVANCED WA WEB VERSION CACHE (FIXES STATUS 405 CONNECTION FAILURE) ---
+let cachedWAVersion = null;
+let lastVersionFetchTime = 0;
+let forceRefreshWAVersion = false;
+const WA_VERSION_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // Refresh version every 6 hours or immediately on 405
+
+async function getLatestWAVersion() {
+    const now = Date.now();
+    if (!forceRefreshWAVersion && cachedWAVersion && (now - lastVersionFetchTime < WA_VERSION_CACHE_TTL_MS)) {
+        return cachedWAVersion;
+    }
+
+    try {
+        if (typeof fetchLatestBaileysVersion === 'function') {
+            const { version, isLatest } = await fetchLatestBaileysVersion();
+            if (Array.isArray(version) && version.length === 3) {
+                cachedWAVersion = version;
+                lastVersionFetchTime = now;
+                forceRefreshWAVersion = false;
+                console.log(`🌐 Using WhatsApp Web v${version.join('.')} (isLatest: ${isLatest})`);
+                return version;
+            }
+        }
+    } catch (versionErr) {
+        console.warn('⚠️ Failed to fetch latest WA Web version, falling back to cached/default:', versionErr.message);
+    }
+
+    return cachedWAVersion;
+}
+
 function scheduleSafeReconnect(delayMs) {
     if (reconnectTimeout) clearTimeout(reconnectTimeout);
     reconnectTimeout = setTimeout(() => {
@@ -311,6 +341,7 @@ app.post('/api/refresh-code', async (req, res) => {
         hasTriedRootBackup = true; // Bypass root backup when user manually forces a new QR
         badSessionStrikeCount = 0;
         isStartingClient = false;
+        forceRefreshWAVersion = true;
         if (reconnectTimeout) {
             clearTimeout(reconnectTimeout);
             reconnectTimeout = null;
@@ -736,8 +767,10 @@ async function startWhatsAppClient() {
         restoreSessionFromRootFile();
 
         const { state, saveCreds } = await useMultiFileAuthState('whatsapp-session-baileys');
+        const waVersion = await getLatestWAVersion();
         
         const sock = makeWASocket({
+            ...(waVersion ? { version: waVersion } : {}),
             auth: {
                 creds: state.creds,
                 // Cache Signal keys in RAM to prevent slow disk I/O 'Stream Errored (ack)' (Status 500) during Puppeteer spikes
@@ -831,6 +864,14 @@ async function startWhatsAppClient() {
                 } catch (e) {}
 
                 if (shouldReconnect) {
+                    // Edge Case: Stale WA Web protocol version (405) -> force fresh version fetch on next boot
+                    if (statusCode === 405) {
+                        forceRefreshWAVersion = true;
+                        console.warn('⚠️ WhatsApp rejected handshake (Status 405). Refreshing WA Web version and reconnecting in 5s...');
+                        scheduleSafeReconnect(5000);
+                        return;
+                    }
+
                     // Edge Case: Another instance replaced connection (440) -> back off longer to avoid conflict loop
                     if (statusCode === DisconnectReason.connectionReplaced || statusCode === 440) {
                         console.warn('⚠️ Connection replaced by another instance (Status 440). Backing off for 45s...');
