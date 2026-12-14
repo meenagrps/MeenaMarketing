@@ -67,11 +67,11 @@ module.exports = (client, db) => {
         let target = idOrPhone || fallbackPhone || '';
         target = String(target).trim();
 
-        // If it's an @lid and we have a real fallback phone number, prefer the real phone number
-        if (target.includes('@lid') && fallbackPhone && !String(fallbackPhone).includes('@lid')) {
-            const cleanFallback = String(fallbackPhone).replace(/\D/g, '');
-            if (cleanFallback) return `${cleanFallback}@s.whatsapp.net`;
-        }
+        // Preserved for Baileys v7: keep @lid JIDs intact instead of forcing @s.whatsapp.net
+        // if (target.includes('@lid') && fallbackPhone && !String(fallbackPhone).includes('@lid')) {
+        //     const cleanFallback = String(fallbackPhone).replace(/\D/g, '');
+        //     if (cleanFallback) return `${cleanFallback}@s.whatsapp.net`;
+        // }
 
         // Preserve @lid or @g.us if that's the only identifier available
         if (target.endsWith('@lid') || target.endsWith('@g.us')) {
@@ -221,14 +221,14 @@ module.exports = (client, db) => {
             
             let targetId = verifiedWhatsappId;
             
-            // 🚨 BULLETPROOF FIX: Completely discard the LID hash and build a fresh @s.whatsapp.net ID using the real phone number
-            if (targetId && targetId.includes('@lid') && actualPhone && !actualPhone.includes('@lid')) {
-                const cleanPhone = String(actualPhone || '').replace(/\D/g, ''); 
-                targetId = `${cleanPhone}@s.whatsapp.net`; 
-                console.log(`♻️ [Marketing] Intercepted @lid ID. Rerouting video to standard ID: ${targetId}`);
-            } else {
+            // Preserved for Baileys v7: keep @lid JIDs intact instead of discarding the LID hash
+            // if (targetId && targetId.includes('@lid') && actualPhone && !actualPhone.includes('@lid')) {
+            //     const cleanPhone = String(actualPhone || '').replace(/\D/g, ''); 
+            //     targetId = `${cleanPhone}@s.whatsapp.net`; 
+            //     console.log(`♻️ [Marketing] Intercepted @lid ID. Rerouting video to standard ID: ${targetId}`);
+            // } else {
                 targetId = toBaileysJid(targetId, actualPhone);
-            }
+            // }
 
             // 1. Simulate human delay: gap between sending the image and sending the video
             // PENTIUM DELAY: Gives the PC 4 seconds to catch up
@@ -324,16 +324,16 @@ module.exports = (client, db) => {
             }
             */
 
-            // 🚨 NEW FIX: Completely discard the LID hash and build a fresh @s.whatsapp.net ID using the real phone number
+            // Preserved for Baileys v7: keep @lid JIDs intact instead of discarding the LID hash
             // BULLETPROOF FIX: Only do this if actualPhone is a REAL phone number (not another @lid hash like msg.from)
-            if (targetId && targetId.includes('@lid') && actualPhone && !actualPhone.includes('@lid')) {
-                // [BULLETPROOF FIX]: Coerced to String to prevent crash if undefined
-                const cleanPhone = String(actualPhone || '').replace(/\D/g, ''); // Strip any plus signs just in case
-                targetId = `${cleanPhone}@s.whatsapp.net`; 
-                console.log(`♻️ [Marketing] Intercepted @lid ID. Rerouting audio to standard ID: ${targetId}`);
-            } else {
+            // if (targetId && targetId.includes('@lid') && actualPhone && !actualPhone.includes('@lid')) {
+            //     // [BULLETPROOF FIX]: Coerced to String to prevent crash if undefined
+            //     const cleanPhone = String(actualPhone || '').replace(/\D/g, ''); // Strip any plus signs just in case
+            //     targetId = `${cleanPhone}@s.whatsapp.net`; 
+            //     console.log(`♻️ [Marketing] Intercepted @lid ID. Rerouting audio to standard ID: ${targetId}`);
+            // } else {
                 targetId = toBaileysJid(targetId, actualPhone);
-            }
+            // }
             
             // 1. Simulate the human "thinking/breathing" gap before deciding to send a voice note
             // PENTIUM DELAY: 5 seconds for natural pacing
@@ -809,6 +809,7 @@ module.exports = (client, db) => {
                     loopErrStr.includes('window.require is not a function') ||
                     loopErrStr.includes('Connection Closed') ||
                     loopErrStr.includes('Timed Out') ||
+                    loopErrStr.includes('bad-request') ||
                     !isSocketReady(activeClient)
                 ) {
                     isTransientError = true;
