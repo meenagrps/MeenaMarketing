@@ -1,4 +1,6 @@
-const { makeWASocket, useMultiFileAuthState, DisconnectReason, Browsers, makeCacheableSignalKeyStore, isJidBroadcast, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
+const baileys = require('baileys');
+const makeWASocket = baileys.makeWASocket || baileys.default;
+const { useMultiFileAuthState, DisconnectReason, Browsers, makeCacheableSignalKeyStore, isJidBroadcast, fetchLatestBaileysVersion } = baileys;
 const admin = require('firebase-admin');
 const express = require('express');
 const fs = require('fs');
