@@ -7,8 +7,8 @@
     "start": "node server.js"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "^6.7.9",
     "axios": "*",
+    "baileys": "^7.2.1",
     "dotenv": "^16.4.5",
     "express": "^5.2.1",
     "firebase-admin": "^13.8.0",
@@ -19,7 +19,7 @@
     "qrcode": "^1.5.4"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20.0.0"
   },
   "author": "Siva Manihandan - Goorac Corporation",
   "license": "ISC"
